@@ -1,0 +1,563 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== GLOBAL HELPERS =====
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val == request.time;
+    }
+
+    function isValidPlatform(val) {
+      return val is string && (val == 'seabank' || val == 'gopay' || val == 'cash');
+    }
+
+    function isValidImageUrl(val) {
+      return val is string && val.size() <= 500 && val.matches('^(|https?://.+)$');
+    }
+
+    function isValidInitialBalances(val) {
+      return val is map
+        && val.keys().hasAll(['seabank', 'gopay', 'cash'])
+        && val.keys().hasOnly(['seabank', 'gopay', 'cash'])
+        && val.seabank is number
+        && val.seabank >= 0
+        && val.seabank <= 1000000000000
+        && val.gopay is number
+        && val.gopay >= 0
+        && val.gopay <= 1000000000000
+        && val.cash is number
+        && val.cash >= 0
+        && val.cash <= 1000000000000;
+    }
+
+    // ===== ENTITY VALIDATION BLUEPRINTS =====
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'monthlyBudget',
+          'soundEnabled',
+          'seeded',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'monthlyBudget',
+          'soundEnabled',
+          'seeded',
+          'initialBalances',
+          'initialSavingBalance',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidBoundedString(data.email, 3, 254)
+        && isValidBoundedString(data.displayName, 0, 100)
+        && data.monthlyBudget is number
+        && data.monthlyBudget >= 0
+        && data.monthlyBudget <= 1000000000000
+        && data.soundEnabled is bool
+        && data.seeded is bool
+        && (!('initialBalances' in data) || isValidInitialBalances(data.initialBalances))
+        && (!('initialSavingBalance' in data) || (data.initialSavingBalance is number && data.initialSavingBalance >= 0 && data.initialSavingBalance <= 1000000000000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'emoji',
+          'desc',
+          'limit',
+          'paletteIndex',
+          'sortOrder',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'emoji',
+          'desc',
+          'limit',
+          'paletteIndex',
+          'sortOrder',
+          'imageUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidBoundedString(data.name, 1, 30)
+        && isValidBoundedString(data.emoji, 1, 16)
+        && isValidBoundedString(data.desc, 0, 70)
+        && data.limit is number
+        && data.limit >= 0
+        && data.limit <= 1000000000000
+        && data.paletteIndex is int
+        && data.paletteIndex >= 0
+        && data.paletteIndex <= 7
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.sortOrder <= 10000
+        && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'type',
+          'title',
+          'amount',
+          'categoryId',
+          'date',
+          'monthKey',
+          'store',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'type',
+          'title',
+          'amount',
+          'categoryId',
+          'date',
+          'monthKey',
+          'store',
+          'note',
+          'platform',
+          'imageUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (data.type == 'expense' || data.type == 'income')
+        && isValidBoundedString(data.title, 1, 80)
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 1000000000000
+        && data.categoryId is string
+        && data.categoryId.size() <= 128
+        && data.categoryId.matches('^[a-zA-Z0-9_\\-]*$')
+        && (
+          (data.type == 'income' && data.categoryId == '')
+          || (data.type == 'expense' && data.categoryId.size() >= 1)
+        )
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.monthKey is string
+        && data.monthKey.size() == 7
+        && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.date.matches('^' + data.monthKey + '-\\d{2}$')
+        && isValidBoundedString(data.store, 0, 50)
+        && isValidBoundedString(data.note, 0, 180)
+        && (!('platform' in data) || isValidPlatform(data.platform))
+        && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutineItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'defaultAmount',
+          'categoryId',
+          'store',
+          'note',
+          'intervalMonths',
+          'lastPurchasedDate',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'defaultAmount',
+          'categoryId',
+          'store',
+          'note',
+          'intervalMonths',
+          'lastPurchasedDate',
+          'platform',
+          'imageUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidBoundedString(data.title, 1, 80)
+        && data.defaultAmount is number
+        && data.defaultAmount > 0
+        && data.defaultAmount <= 1000000000000
+        && isValidId(data.categoryId)
+        && isValidBoundedString(data.store, 0, 50)
+        && isValidBoundedString(data.note, 0, 180)
+        && data.intervalMonths is int
+        && data.intervalMonths >= 1
+        && data.intervalMonths <= 24
+        && data.lastPurchasedDate is string
+        && data.lastPurchasedDate.size() <= 10
+        && data.lastPurchasedDate.matches('^(|\\d{4}-\\d{2}-\\d{2})$')
+        && (!('platform' in data) || isValidPlatform(data.platform))
+        && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavingGoal(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'targetAmount',
+          'currentAmount',
+          'emoji',
+          'visualMode',
+          'paletteIndex',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'targetAmount',
+          'currentAmount',
+          'emoji',
+          'visualMode',
+          'paletteIndex',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidBoundedString(data.title, 1, 60)
+        && data.targetAmount is number
+        && data.targetAmount >= 0
+        && data.targetAmount <= 1000000000000
+        && data.currentAmount is number
+        && data.currentAmount >= 0
+        && data.currentAmount <= 1000000000000
+        && isValidBoundedString(data.emoji, 1, 16)
+        && (data.visualMode == 'jar' || data.visualMode == 'cat')
+        && data.paletteIndex is int
+        && data.paletteIndex >= 0
+        && data.paletteIndex <= 7
+        && isValidBoundedString(data.note, 0, 140)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavingEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'goalId',
+          'action',
+          'amount',
+          'platform',
+          'date',
+          'note',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'goalId',
+          'action',
+          'amount',
+          'platform',
+          'date',
+          'note',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.goalId)
+        && (data.action == 'deposit' || data.action == 'withdraw')
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 1000000000000
+        && isValidPlatform(data.platform)
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidBoundedString(data.note, 0, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function categoryExistsAfter(userId, categoryId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/categories/$(categoryId));
+    }
+
+    function savingGoalExistsAfter(userId, goalId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/savingGoals/$(goalId));
+    }
+
+    // ===== /users/{userId} (PII Isolated, No List) =====
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['soundEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['initialBalances', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['initialSavingBalance', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'monthlyBudget', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'monthlyBudget', 'initialBalances', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // ===== /users/{userId}/categories/{categoryId} =====
+      match /categories/{categoryId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && isValidCategory(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt)
+          && isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && isValidCategory(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && isValidTimestamp(incoming().updatedAt)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'emoji', 'desc', 'limit', 'paletteIndex', 'imageUrl', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'emoji', 'desc', 'limit', 'paletteIndex', 'sortOrder', 'imageUrl', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ===== /users/{userId}/transactions/{transactionId} =====
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt)
+          && isValidTimestamp(incoming().updatedAt)
+          && (
+            incoming().type == 'income'
+            || categoryExistsAfter(userId, incoming().categoryId)
+          );
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && isValidTimestamp(incoming().updatedAt)
+          && (
+            incoming().type == 'income'
+            || categoryExistsAfter(userId, incoming().categoryId)
+          )
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['type', 'title', 'amount', 'categoryId', 'date', 'monthKey', 'store', 'note', 'platform', 'imageUrl', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ===== /users/{userId}/routineItems/{itemId} =====
+      match /routineItems/{itemId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidRoutineItem(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt)
+          && isValidTimestamp(incoming().updatedAt)
+          && categoryExistsAfter(userId, incoming().categoryId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidRoutineItem(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && isValidTimestamp(incoming().updatedAt)
+          && categoryExistsAfter(userId, incoming().categoryId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'defaultAmount', 'categoryId', 'store', 'note', 'intervalMonths', 'platform', 'imageUrl', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['defaultAmount', 'store', 'note', 'platform', 'imageUrl', 'lastPurchasedDate', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['lastPurchasedDate', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ===== /users/{userId}/savingGoals/{goalId} =====
+      match /savingGoals/{goalId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidSavingGoal(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt)
+          && isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidSavingGoal(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && isValidTimestamp(incoming().updatedAt)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetAmount', 'emoji', 'visualMode', 'paletteIndex', 'note', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetAmount', 'currentAmount', 'emoji', 'visualMode', 'paletteIndex', 'note', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['currentAmount', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ===== /users/{userId}/savingEntries/{entryId} =====
+      match /savingEntries/{entryId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidSavingEntry(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt)
+          && savingGoalExistsAfter(userId, incoming().goalId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

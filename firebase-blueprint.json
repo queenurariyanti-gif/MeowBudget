@@ -1,0 +1,495 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile, monthly budget limit, and app preferences isolated per authenticated email account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated user UID matching request.auth.uid.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address (PII, owner-only).",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in account badge.",
+          "maxLength": 100
+        },
+        "monthlyBudget": {
+          "type": "number",
+          "description": "Monthly spending budget limit in Rupiah (0 to 1,000,000,000,000)."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether subtle synthesized sound effects are enabled."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial default categories were already initialized."
+        },
+        "initialBalances": {
+          "type": "object",
+          "description": "Starting balances in Rupiah for each payment platform (seabank, gopay, cash).",
+          "properties": {
+            "seabank": {
+              "type": "number",
+              "description": "Initial SeaBank balance in Rupiah (0 to 1,000,000,000,000)."
+            },
+            "gopay": {
+              "type": "number",
+              "description": "Initial GoPay balance in Rupiah (0 to 1,000,000,000,000)."
+            },
+            "cash": {
+              "type": "number",
+              "description": "Initial Cash balance in Rupiah (0 to 1,000,000,000,000)."
+            }
+          },
+          "required": ["seabank", "gopay", "cash"]
+        },
+        "initialSavingBalance": {
+          "type": "number",
+          "description": "Optional starting savings balance in Rupiah recorded before using the app (0 to 1,000,000,000,000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "monthlyBudget",
+        "soundEnabled",
+        "seeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Expense category with emoji icon, pastel color palette index, description, and optional monthly limit.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this category.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Category name (e.g., Skincare, Bodycare, Haircare, Pulsa & Kuota).",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Category emoji icon.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "desc": {
+          "type": "string",
+          "description": "Short description or example items for this category.",
+          "maxLength": 70
+        },
+        "limit": {
+          "type": "number",
+          "description": "Optional monthly budget limit for this category in Rupiah (0 means unlimited)."
+        },
+        "paletteIndex": {
+          "type": "number",
+          "description": "Index into the fixed pastel color palette array (0 to 7)."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Numeric sort order for display (0 to 10000)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional direct HTTPS image URL for category icon (empty string falls back to emoji).",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when category was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when category was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "emoji",
+        "desc",
+        "limit",
+        "paletteIndex",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Detailed expense or income transaction record tied to a specific date and month.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this transaction.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["expense", "income"],
+          "description": "Transaction type: expense or income."
+        },
+        "title": {
+          "type": "string",
+          "description": "Item name or transaction purpose.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number",
+          "description": "Transaction amount in Rupiah (strictly positive)."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Category ID for expense items, or empty string for income.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO calendar date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "description": "Year-month key YYYY-MM matching the prefix of date for fast monthly queries.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "store": {
+          "type": "string",
+          "description": "Store, app, or provider name (optional).",
+          "maxLength": 50
+        },
+        "note": {
+          "type": "string",
+          "description": "Detailed variant, size, promo, or note (optional).",
+          "maxLength": 180
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["seabank", "gopay", "cash"],
+          "description": "Payment wallet or account platform: seabank, gopay, or cash."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional direct HTTPS image URL for product photo (empty string falls back to emoji).",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when transaction was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when transaction was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "title",
+        "amount",
+        "categoryId",
+        "date",
+        "monthKey",
+        "store",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoutineItem": {
+      "title": "RoutineItem",
+      "description": "Recurring essential item template (e.g., skincare refill, shampoo, monthly quota) for one-click repurchase.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this routine item.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Routine item name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "defaultAmount": {
+          "type": "number",
+          "description": "Default or last paid price in Rupiah (strictly positive)."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Category ID referencing an existing user category.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "store": {
+          "type": "string",
+          "description": "Usual store, marketplace, or provider (optional).",
+          "maxLength": 50
+        },
+        "note": {
+          "type": "string",
+          "description": "Default variant, size, or shopping note (optional).",
+          "maxLength": 180
+        },
+        "intervalMonths": {
+          "type": "number",
+          "description": "How often this item is typically repurchased, in months (1 to 24)."
+        },
+        "lastPurchasedDate": {
+          "type": "string",
+          "description": "Last purchase ISO date YYYY-MM-DD or empty string if never repurchased.",
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["seabank", "gopay", "cash"],
+          "description": "Default payment platform for repurchase: seabank, gopay, or cash."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional direct HTTPS image URL for routine product photo (empty string falls back to emoji).",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when routine item was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when routine item was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "defaultAmount",
+        "categoryId",
+        "store",
+        "note",
+        "intervalMonths",
+        "lastPurchasedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingGoal": {
+      "title": "SavingGoal",
+      "description": "User-owned saving goal with target amount, current saved balance, animated visual theme (glass jar or growing cat), and color palette.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this saving goal.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Saving goal name (e.g., Dana Darurat, Wishlist Skincare, Liburan).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "targetAmount": {
+          "type": "number",
+          "description": "Optional target savings amount in Rupiah (0 means open-ended / save as much as you can)."
+        },
+        "currentAmount": {
+          "type": "number",
+          "description": "Current accumulated savings amount in Rupiah (0 to 1,000,000,000,000)."
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Goal emoji icon.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "visualMode": {
+          "type": "string",
+          "enum": ["jar", "cat"],
+          "description": "Animation style for progress: glass jar (jar) or growing cat avatar (cat)."
+        },
+        "paletteIndex": {
+          "type": "number",
+          "description": "Index into the fixed pastel color palette array (0 to 7)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional motivation note or target description.",
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when saving goal was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when saving goal was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "targetAmount",
+        "currentAmount",
+        "emoji",
+        "visualMode",
+        "paletteIndex",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingEntry": {
+      "title": "SavingEntry",
+      "description": "Individual deposit or withdrawal record linked to a SavingGoal.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this saving entry.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "goalId": {
+          "type": "string",
+          "description": "ID of the parent SavingGoal.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["deposit", "withdraw"],
+          "description": "Whether money was added (deposit) or withdrawn (withdraw)."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount moved in Rupiah (strictly positive)."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["seabank", "gopay", "cash"],
+          "description": "Wallet platform associated with this saving entry."
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO calendar date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note for this saving deposit/withdrawal.",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was created."
+        }
+      },
+      "required": [
+        "ownerId",
+        "goalId",
+        "action",
+        "amount",
+        "platform",
+        "date",
+        "note",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account profile containing email PII, monthly budget limit, and UI preferences."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": {
+        "$ref": "#/entities/Category"
+      },
+      "description": "User-owned expense categories synchronized in real time."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
+      },
+      "description": "User-owned financial transactions (expenses and income) queried by monthKey and synchronized in real time."
+    },
+    "/users/{userId}/routineItems/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/RoutineItem"
+      },
+      "description": "User-owned recurring routine item templates for quick monthly repurchase synchronized in real time."
+    },
+    "/users/{userId}/savingGoals/{goalId}": {
+      "schema": {
+        "$ref": "#/entities/SavingGoal"
+      },
+      "description": "User-owned saving goals with glass jar or growing cat visual themes synchronized in real time."
+    },
+    "/users/{userId}/savingEntries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/SavingEntry"
+      },
+      "description": "User-owned deposit and withdrawal logs linked to saving goals."
+    }
+  }
+}

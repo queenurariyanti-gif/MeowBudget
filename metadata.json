@@ -1,0 +1,6 @@
+{
+  "name": "MeowBudget",
+  "description": "Aplikasi pencatatan keuangan aesthetic pastel pink bertema kucing dengan sinkronisasi database real-time terhubung akun email.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
