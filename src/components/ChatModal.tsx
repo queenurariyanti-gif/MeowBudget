@@ -80,9 +80,23 @@ export function ChatModal({
           contextSummary,
         }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string };
+      const rawBody = await res.text();
+      let data: { reply?: string; error?: string } = {};
+      try {
+        data = rawBody ? (JSON.parse(rawBody) as { reply?: string; error?: string }) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok || !data.reply) {
-        setErrorMsg(data.error || 'Gagal mendapatkan balasan dari MeowBot.');
+        if (res.status === 404) {
+          setErrorMsg(
+            'Endpoint server MeowBot (/api/chat) tidak ditemukan. Pastikan fungsi /api sudah ikut ter-deploy ya.',
+          );
+        } else {
+          setErrorMsg(
+            data.error || 'Gagal mendapatkan balasan dari MeowBot. Cek GEMINI_API_KEY di server ya.',
+          );
+        }
         return;
       }
 

@@ -150,12 +150,24 @@ export function QuickParseModal({
           today: getTodayDateString(),
         }),
       });
-      const data = (await res.json()) as Partial<ParsedNotification> & { error?: string };
+      const rawBody = await res.text();
+      let data: Partial<ParsedNotification> & { error?: string } = {};
+      try {
+        data = rawBody ? (JSON.parse(rawBody) as Partial<ParsedNotification> & { error?: string }) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok || !data.amount) {
-        setErrorMsg(
-          data.error ||
-            'Rincian pesanan belum terbaca jelas. Coba pastikan total pembayaran & nama produk terlihat ya.',
-        );
+        if (res.status === 404) {
+          setErrorMsg(
+            'Endpoint analisis (/api/parse-notification) tidak ditemukan. Pastikan fungsi /api sudah ikut ter-deploy ya.',
+          );
+        } else {
+          setErrorMsg(
+            data.error ||
+              'Rincian pesanan belum terbaca jelas. Coba pastikan total pembayaran & nama produk terlihat ya.',
+          );
+        }
         return;
       }
 
